@@ -84,6 +84,34 @@ export function normalizeReliability(r) {
   return RELIABILITY_KEYS.some((k) => out[k] > 0) ? out : null;
 }
 
+// Transducer artefacts (dB taken off what an AC earphone delivers in this ear,
+// both to this cochlea and across the head), per transducer. They change the
+// measured AC (and the masker this earphone delivers) but not the true
+// hearing, so the audiogram check still expects the true thresholds.
+// See ARTEFACT_PRESETS for the clinical patterns.
+export const TRANSDUCERS = ['headphone', 'insertphone'];
+
+export const ARTEFACT_PRESETS = {
+  none: { label: 'None', transducer: null, row: {} },
+  // Supra-aural cushion folds the cartilaginous canal: mostly high frequencies.
+  collapse: { label: 'Collapsing canal (supra-aural headphones)', transducer: 'headphone',
+    row: { 1000: 5, 1500: 10, 2000: 15, 3000: 20, 4000: 25, 6000: 25, 8000: 20 } },
+  // Patent grommet or perforation: the insert drives the middle-ear/mastoid
+  // volume too, so less low-frequency pressure (Voss et al. 2000: 5-25 dB < 500 Hz).
+  grommet: { label: 'Grommet / perforation (inserts)', transducer: 'insertphone',
+    row: { 250: 20, 500: 15, 750: 10, 1000: 5 } },
+  // Mastoid bowl: 3-15 dB low, up to 35 dB 1-4 kHz (Voss et al. 2000).
+  bowl: { label: 'Mastoid bowl (inserts)', transducer: 'insertphone',
+    row: { 250: 15, 500: 10, 750: 10, 1000: 15, 1500: 20, 2000: 25, 3000: 25, 4000: 20, 6000: 10, 8000: 5 } },
+  // Loose or shallow foam tip: low-frequency leak.
+  leak: { label: 'Leaking insert tip', transducer: 'insertphone',
+    row: { 250: 20, 500: 10, 750: 5 } },
+};
+
+function defaultArtefacts() {
+  return { headphone: flatRow(0), insertphone: flatRow(0) };
+}
+
 function defaultEarParams(cochlearRow) {
   return {
     cochlear: cochlearRow,
@@ -93,6 +121,7 @@ function defaultEarParams(cochlearRow) {
     bcAttenuation: flatRow(0),
     ascDescDiff: flatRow(2),
     psychWidth: flatRow(4),
+    transducerArtefact: defaultArtefacts(),
   };
 }
 
@@ -121,6 +150,11 @@ function buildPatient({ right, left } = {}) {
 function normalizePatient(p) {
   ['right', 'left'].forEach((ear) => {
     if (!p[ear].bcAttenuation) p[ear].bcAttenuation = flatRow(0);
+    const a = p[ear].transducerArtefact ?? {};
+    p[ear].transducerArtefact = {
+      headphone: a.headphone ?? flatRow(0),
+      insertphone: a.insertphone ?? flatRow(0),
+    };
   });
   p.occlusion = {
     headphone: p.occlusion?.headphone ?? standardOcclusionRow('headphone'),
@@ -231,6 +265,25 @@ export function createPatientModel(initial) {
     patient.responseLatency = { minMs: min, maxMs: Math.max(min, clampLatency(maxMs)) };
   }
 
+  function getTransducerArtefact(ear, transducer, freq) {
+    return patient[ear].transducerArtefact?.[transducer]?.[freq] ?? 0;
+  }
+
+  function setTransducerArtefact(ear, transducer, freq, value) {
+    patient[ear].transducerArtefact[transducer][freq] = clampLevel(value);
+  }
+
+  // Replace one ear's artefact for the preset's transducer (or clear both for 'none').
+  function applyArtefactPreset(ear, name) {
+    const preset = ARTEFACT_PRESETS[name];
+    if (!preset) throw new Error(`Unknown artefact preset: ${name}`);
+    if (!preset.transducer) {
+      patient[ear].transducerArtefact = defaultArtefacts();
+      return;
+    }
+    patient[ear].transducerArtefact[preset.transducer] = rowFrom(preset.row);
+  }
+
   function getReliability() {
     return patient.reliability ?? null;
   }
@@ -275,6 +328,9 @@ export function createPatientModel(initial) {
     setResponseLatency,
     getReliability,
     setReliability,
+    getTransducerArtefact,
+    setTransducerArtefact,
+    applyArtefactPreset,
     getThreshold,
     loadPreset,
     loadPatient,

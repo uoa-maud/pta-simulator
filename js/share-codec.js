@@ -8,11 +8,12 @@ import { FREQUENCIES, DB_MIN, DB_STEP, standardOcclusionRow } from './utils.js';
  * the JSON case-file schema (session-serializer.js) used for "Export JSON" /
  * class-library files, which stays full-fidelity and unpacked.
  */
-export const COMPACT_FORMAT_VERSION = 5;
+export const COMPACT_FORMAT_VERSION = 6;
 // Older links still decode with defaults: v1 has no response latency,
 // v1/v2 have no BC attenuation (0 dB) and get the standard occlusion effect,
-// v1-v3 have no ULL points, and v1-v4 have no unreliable-responder settings.
-const SUPPORTED_VERSIONS = [1, 2, 3, 4, 5];
+// v1-v3 have no ULL points, v1-v4 have no unreliable-responder settings,
+// and v1-v5 have no transducer artefacts (0 dB).
+const SUPPORTED_VERSIONS = [1, 2, 3, 4, 5, 6];
 
 const EARS = ['right', 'left'];
 const MODES = ['AC', 'BC'];
@@ -190,6 +191,8 @@ function writePatient(writer, patient) {
   const r = patient.reliability;
   writer.write(r ? 1 : 0, 1);
   if (r) RELIABILITY_KEYS.forEach((k) => writer.write(Math.min(100, Math.max(0, Math.round((r[k] ?? 0) * 100))), PERCENT_BITS));
+  // v6+: per-ear transducer artefact rows (headphone, insertphone), 5 dB grid.
+  EARS.forEach((ear) => TRANSDUCERS.forEach((t) => writeRow(writer, patient[ear].transducerArtefact?.[t] ?? zeroRow(), LEVEL_BITS, levelToCode)));
 }
 
 function zeroRow() {
@@ -219,6 +222,12 @@ function readPatient(reader, version) {
     patient.reliability = {};
     RELIABILITY_KEYS.forEach((k) => { patient.reliability[k] = reader.read(PERCENT_BITS) / 100; });
   }
+  EARS.forEach((ear) => {
+    patient[ear].transducerArtefact = {};
+    TRANSDUCERS.forEach((t) => {
+      patient[ear].transducerArtefact[t] = version >= 6 ? readRow(reader, LEVEL_BITS, codeToLevel) : zeroRow();
+    });
+  });
   return patient;
 }
 

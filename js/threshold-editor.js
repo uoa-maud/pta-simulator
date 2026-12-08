@@ -15,6 +15,14 @@ const ROWS = [
   { label: 'Left Headphone to Cochlea Ipsi (conductive)', get: (pm, f) => pm.getParam('left', 'ipsiConductive', f), set: (pm, f, v) => pm.setParam('left', 'ipsiConductive', f, v) },
   { label: 'Right BC transmission loss (dB, e.g. Carhart notch)', title: 'BC transmission loss: dB taken off a bone-conducted tone before it reaches this cochlea. It makes BC thresholds worse without changing the cochlear threshold or AC (AC = cochlear + conductive). Ideal ear-specific BC = cochlear threshold + this value. Use it for a Carhart notch (e.g. 15 dB at 2 kHz with a conductive loss). A negative value is a BC gain, e.g. -10 dB at 250-500 Hz for a superior canal dehiscence (third window). Leave at 0 for most patients.', get: (pm, f) => pm.getParam('right', 'bcAttenuation', f), set: (pm, f, v) => pm.setParam('right', 'bcAttenuation', f, v) },
   { label: 'Left BC transmission loss (dB, e.g. Carhart notch)', title: 'BC transmission loss: dB taken off a bone-conducted tone before it reaches this cochlea. It makes BC thresholds worse without changing the cochlear threshold or AC (AC = cochlear + conductive). Ideal ear-specific BC = cochlear threshold + this value. Use it for a Carhart notch (e.g. 15 dB at 2 kHz with a conductive loss). A negative value is a BC gain, e.g. -10 dB at 250-500 Hz for a superior canal dehiscence (third window). Leave at 0 for most patients.', get: (pm, f) => pm.getParam('left', 'bcAttenuation', f), set: (pm, f, v) => pm.setParam('left', 'bcAttenuation', f, v) },
+  ...['right', 'left'].flatMap((ear) => ['headphone', 'insertphone'].map((t) => ({
+    label: `${ear === 'right' ? 'Right' : 'Left'} ${t === 'headphone' ? 'headphone' : 'insert'} artefact (dB)`,
+    title: t === 'headphone'
+      ? 'dB lost from a supra-aural headphone in this ear, e.g. a collapsing canal (mostly 2-8 kHz). Affects measured AC and the masker from this earphone, not the true hearing. Usually 0.'
+      : 'dB lost from an insert in this ear, e.g. a patent grommet or perforation (5-25 dB below 1 kHz), a mastoid bowl, or a leaking tip. Affects measured AC and the masker from this earphone, not the true hearing. Usually 0.',
+    get: (pm, f) => pm.getTransducerArtefact(ear, t, f),
+    set: (pm, f, v) => pm.setTransducerArtefact(ear, t, f, v),
+  }))),
   { label: 'Headphone to cochlea Contra (cross)', get: (pm, f) => pm.getCrossIAA('headphone', f), set: (pm, f, v) => pm.setCrossIAA('headphone', f, v) },
   { label: 'Insertphone to cochlea Contra (cross)', get: (pm, f) => pm.getCrossIAA('insertphone', f), set: (pm, f, v) => pm.setCrossIAA('insertphone', f, v) },
   { label: 'BC occlusion effect, Headphone (dB)', title: 'dB added to a bone-conducted tone at the cochlea of the ear covered by the masking earphone (headphones) while masking is on. Not-masked BC is tested with ears uncovered, so it has no occlusion.', get: (pm, f) => pm.getOcclusion('headphone', f), set: (pm, f, v) => pm.setOcclusion('headphone', f, v) },

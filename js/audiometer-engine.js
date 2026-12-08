@@ -208,7 +208,11 @@ export function createAudiometerEngine(patientModel, { now = () => performance.n
     const { transducer, freq } = state;
     const physical = placement.headset === 'swapped' ? OTHER_EAR[channelEar] : channelEar;
     const misplaced = placement.headset === 'off' || placement.cover[physical] === 'above';
-    const at = level - (misplaced ? MISPLACED_LOSS : 0);
+    // Transducer artefact in the ear the earphone sits on (collapsing canal
+    // under headphones, grommet/perforation/bowl or a leaking tip with inserts)
+    // lowers what the earphone delivers, so both paths lose it.
+    const artefact = misplaced ? 0 : (patientModel.getTransducerArtefact?.(physical, transducer, freq) ?? 0);
+    const at = level - (misplaced ? MISPLACED_LOSS : 0) - artefact;
     return {
       [physical]: at - patientModel.getParam(physical, 'ipsiConductive', freq),
       [OTHER_EAR[physical]]: at - patientModel.getCrossIAA(transducer, freq),

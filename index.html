@@ -290,6 +290,16 @@
         <option value="300,1500">Inconsistent (300–1500 ms)</option>
       </select>
     </div>
+    <div class="row" title="Transducer artefacts change what the earphone delivers in that ear (measured AC and the masker), not the patient's true hearing. Collapsing canal: supra-aural headphones lose high frequencies. Grommet/perforation, mastoid bowl or a leaking tip: inserts lose mainly low frequencies (Voss et al. 2000). Fine-tune in the artefact rows of the table.">
+      <label>Transducer artefact
+        <select id="artefact-ear" aria-label="Ear">
+          <option value="right">Right ear</option>
+          <option value="left">Left ear</option>
+        </select>
+      </label>
+      <select id="artefact-preset" aria-label="Artefact"></select>
+      <button type="button" id="artefact-apply-btn">Apply</button>
+    </div>
     <div class="row" title="Unreliable responder: chance (%) that the patient presses when they did NOT hear the tone. 0 everywhere = a reliable patient. Re-instructing (Re-instruct button) halves these for the next 20 presentations.">
       <label>False responses % <input type="number" id="rel-false" min="0" max="100" step="1" /></label>
       <label>extra if tone timing is steady % <input type="number" id="rel-rhythm" min="0" max="100" step="1" /></label>

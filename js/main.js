@@ -1,4 +1,4 @@
-import { createPatientModel, PRESETS } from './patient-model.js';
+import { createPatientModel, PRESETS, ARTEFACT_PRESETS } from './patient-model.js';
 import { createAudiometerEngine } from './audiometer-engine.js';
 import { wireUi } from './ui-controls.js';
 import { buildThresholdEditor } from './threshold-editor.js';
@@ -283,6 +283,15 @@ latencyPreset.addEventListener('change', () => {
   const [minMs, maxMs] = latencyPreset.value.split(',').map(Number);
   applyLatency(minMs, maxMs);
 });
+const artefactPresetSelect = document.getElementById('artefact-preset');
+Object.entries(ARTEFACT_PRESETS).forEach(([value, { label }]) => {
+  artefactPresetSelect.appendChild(Object.assign(document.createElement('option'), { value, textContent: label }));
+});
+document.getElementById('artefact-apply-btn').addEventListener('click', () => {
+  patientModel.applyArtefactPreset(document.getElementById('artefact-ear').value, artefactPresetSelect.value);
+  editor.render();
+});
+
 const relInputs = { falseResponse: document.getElementById('rel-false'), rhythmic: document.getElementById('rel-rhythm'), afterMaskerChange: document.getElementById('rel-masker') };
 const relPreset = document.getElementById('rel-preset');
 function renderReliability() {
