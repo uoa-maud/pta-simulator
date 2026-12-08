@@ -54,6 +54,7 @@ const dom = {
   maskUpBtn: document.getElementById('mask-up'),
   maskDownBtn: document.getElementById('mask-down'),
   noResponseBtn: document.getElementById('no-response-btn'),
+  reinstructBtn: document.getElementById('reinstruct-btn'),
   storeBtn: document.getElementById('store-btn'),
   deletePointBtn: document.getElementById('delete-point-btn'),
   presentBtn: document.getElementById('present-btn'),
@@ -258,6 +259,7 @@ document.getElementById('edit-thresholds-btn').addEventListener('click', () => {
   }
   editor.render();
   renderLatency();
+  renderReliability();
   patientDialog.showModal();
 });
 
@@ -280,6 +282,25 @@ latencyPreset.addEventListener('change', () => {
   if (!latencyPreset.value) return;
   const [minMs, maxMs] = latencyPreset.value.split(',').map(Number);
   applyLatency(minMs, maxMs);
+});
+const relInputs = { falseResponse: document.getElementById('rel-false'), rhythmic: document.getElementById('rel-rhythm'), afterMaskerChange: document.getElementById('rel-masker') };
+const relPreset = document.getElementById('rel-preset');
+function renderReliability() {
+  const r = patientModel.getReliability() ?? {};
+  Object.entries(relInputs).forEach(([k, el]) => { el.value = Math.round((r[k] ?? 0) * 100); });
+  relPreset.value = '';
+}
+function applyReliability(values) {
+  patientModel.setReliability(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v) / 100])));
+  renderReliability();
+}
+Object.values(relInputs).forEach((el) => el.addEventListener('change', () => {
+  applyReliability(Object.fromEntries(Object.entries(relInputs).map(([k, input]) => [k, input.value])));
+}));
+relPreset.addEventListener('change', () => {
+  if (!relPreset.value) return;
+  const [falseResponse, rhythmic, afterMaskerChange] = relPreset.value.split(',').map(Number);
+  applyReliability({ falseResponse, rhythmic, afterMaskerChange });
 });
 document.getElementById('close-dialog-btn').addEventListener('click', () => patientDialog.close());
 document.getElementById('occlusion-preset-btn').addEventListener('click', () => {
@@ -316,9 +337,12 @@ function renderPresentationLog() {
     });
     logTableBody.appendChild(tr);
   });
-  const responses = entries.filter((e) => e.response !== 'None').length;
-  logSummary.textContent = entries.length
-    ? `${entries.length} presentation${entries.length === 1 ? '' : 's'}, ${responses} with a response.`
+  const tones = entries.filter((e) => !e.noTone);
+  const responses = tones.filter((e) => e.response !== 'None').length;
+  const noTonePresses = entries.filter((e) => e.response === 'Pressed with no tone').length;
+  logSummary.textContent = tones.length
+    ? `${tones.length} presentation${tones.length === 1 ? '' : 's'}, ${responses} with a response`
+      + (noTonePresses ? `, ${noTonePresses} press${noTonePresses === 1 ? '' : 'es'} with no tone.` : '.')
     : 'No tones presented yet.';
 }
 
@@ -359,7 +383,7 @@ let maskingNotePreview = null;
 function renderMaskingChart() {
   if (!maskingChartDialog.open) return;
   const auto = maskingChartMode.value === 'auto';
-  const autoSeries = auto ? autoMaskingSeries(presentationLog.getEntries()) : null;
+  const autoSeries = auto ? autoMaskingSeries(presentationLog.getEntries().filter((e) => !e.noTone)) : null;
   const keys = auto ? [...autoSeries.keys()] : maskingChart.keys();
   const s = engine.getState();
   const current = seriesKey(s.testEar, s.testMode, s.freq);
@@ -441,7 +465,7 @@ document.getElementById('close-masking-chart-btn').addEventListener('click', () 
 const methodDialog = document.getElementById('method-dialog');
 const methodCheckBtn = document.getElementById('method-check-btn');
 methodCheckBtn.addEventListener('click', () => {
-  const findings = reviewMethod(presentationLog.getEntries(), engine.getStoredPoints());
+  const findings = reviewMethod(presentationLog.getEntries().filter((e) => !e.noTone), engine.getStoredPoints());
   const tbody = document.querySelector('#method-table tbody');
   tbody.innerHTML = '';
   findings.forEach((f) => {
@@ -755,6 +779,7 @@ if (sharedData) {
 }
 
 wireKeyboardShortcuts({
+  onMaskerChange: (result) => ui.afterMaskerChange(result),
   engine,
   onPatientView: () => patientView.toggle(),
   onStore: () => {

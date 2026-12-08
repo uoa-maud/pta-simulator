@@ -64,6 +64,26 @@ function clampLatency(ms) {
   return Math.min(LATENCY_MAX_MS, Math.max(0, Math.round(n / LATENCY_STEP_MS) * LATENCY_STEP_MS));
 }
 
+// Unreliable-responder model (optional; null = a reliable patient who only
+// responds to tones they hear, as before). Each value is a probability 0-1:
+//   falseResponse      chance of pressing on a presentation they didn't hear
+//   rhythmic           extra chance when the last few tones came at a steady,
+//                      predictable interval
+//   afterMaskerChange  extra chance within 1.5 s of the masker being raised
+//                      (and the chance of pressing at the masker change itself)
+// Re-instructing the patient halves all of these for the next 20 presentations.
+export const RELIABILITY_KEYS = ['falseResponse', 'rhythmic', 'afterMaskerChange'];
+
+export function normalizeReliability(r) {
+  if (!r || typeof r !== 'object') return null;
+  const out = {};
+  RELIABILITY_KEYS.forEach((k) => {
+    const n = Number(r[k]);
+    out[k] = Number.isFinite(n) ? Math.min(1, Math.max(0, Math.round(n * 100) / 100)) : 0;
+  });
+  return RELIABILITY_KEYS.some((k) => out[k] > 0) ? out : null;
+}
+
 function defaultEarParams(cochlearRow) {
   return {
     cochlear: cochlearRow,
@@ -92,6 +112,7 @@ function buildPatient({ right, left } = {}) {
       insertphone: standardOcclusionRow('insertphone'),
     },
     responseLatency: { ...DEFAULT_RESPONSE_LATENCY },
+    reliability: null,
   };
 }
 
@@ -105,6 +126,7 @@ function normalizePatient(p) {
     headphone: p.occlusion?.headphone ?? standardOcclusionRow('headphone'),
     insertphone: p.occlusion?.insertphone ?? standardOcclusionRow('insertphone'),
   };
+  p.reliability = normalizeReliability(p.reliability);
   return p;
 }
 
@@ -209,6 +231,14 @@ export function createPatientModel(initial) {
     patient.responseLatency = { minMs: min, maxMs: Math.max(min, clampLatency(maxMs)) };
   }
 
+  function getReliability() {
+    return patient.reliability ?? null;
+  }
+
+  function setReliability(r) {
+    patient.reliability = normalizeReliability(r);
+  }
+
   /**
    * Approximate single-number threshold, for callers (masking-required flag,
    * summary displays) that don't need the full hysteresis/jitter model:
@@ -243,6 +273,8 @@ export function createPatientModel(initial) {
     applyOcclusionPreset,
     getResponseLatency,
     setResponseLatency,
+    getReliability,
+    setReliability,
     getThreshold,
     loadPreset,
     loadPatient,

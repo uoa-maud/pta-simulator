@@ -1,4 +1,4 @@
-export function wireKeyboardShortcuts({ engine, onStore, onDelete, onLevelChange, onPresentStart, onPresentEnd, onPlotMasking, onNoResponse, onUll, onHelp, onPatientView }) {
+export function wireKeyboardShortcuts({ engine, onMaskerChange, onStore, onDelete, onLevelChange, onPresentStart, onPresentEnd, onPlotMasking, onNoResponse, onUll, onHelp, onPatientView }) {
   function isTextInput(el) {
     return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
   }
@@ -17,11 +17,11 @@ export function wireKeyboardShortcuts({ engine, onStore, onDelete, onLevelChange
     switch (e.key) {
       case 'm':
       case 'M':
-        engine.toggleMasking();
+        onMaskerChange?.(engine.toggleMasking());
         break;
       case 'ArrowUp':
         if (e.shiftKey) {
-          engine.adjustMaskingLevel(5);
+          onMaskerChange?.(engine.adjustMaskingLevel(5));
         } else {
           engine.adjustPresentedLevel(1);
           onLevelChange?.();

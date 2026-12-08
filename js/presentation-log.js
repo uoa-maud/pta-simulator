@@ -106,6 +106,36 @@ export function createPresentationLog({ now = () => performance.now(), wallNow =
     emit();
   }
 
+  // A row with no tone: the patient pressing when nothing was presented
+  // (e.g. as the masker was raised), or the clinician re-instructing them.
+  function event(settings, response) {
+    const t = now();
+    entries.push({
+      number: entries.length + 1,
+      startedAt: wallNow().toISOString(),
+      ear: settings.ear === 'right' ? 'Right' : 'Left',
+      transducer: settings.mode === 'BC' ? 'Bone' : (settings.transducer === 'insertphone' ? 'Insert' : 'Headphone'),
+      freq: settings.freq,
+      level: '',
+      masking: settings.maskingOn ? settings.maskingLevel : 'OFF',
+      durationMs: null,
+      isiMs: null,
+      response,
+      responseDelayMs: null,
+      endReason: null,
+      input: '',
+      soundOn: settings.soundOn,
+      placement: '',
+      placementIssues: [],
+      earKey: settings.ear,
+      mode: settings.mode,
+      maskerLevel: settings.maskingOn ? settings.maskingLevel : null,
+      noTone: true,
+      at: t,
+    });
+    emit();
+  }
+
   function reset() {
     entries = [];
     active = null;
@@ -124,6 +154,7 @@ export function createPresentationLog({ now = () => performance.now(), wallNow =
     start,
     end,
     markResponse,
+    event,
     reset,
     toCsv,
     getEntries: () => entries,

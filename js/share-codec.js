@@ -8,11 +8,11 @@ import { FREQUENCIES, DB_MIN, DB_STEP, standardOcclusionRow } from './utils.js';
  * the JSON case-file schema (session-serializer.js) used for "Export JSON" /
  * class-library files, which stays full-fidelity and unpacked.
  */
-export const COMPACT_FORMAT_VERSION = 4;
+export const COMPACT_FORMAT_VERSION = 5;
 // Older links still decode with defaults: v1 has no response latency,
 // v1/v2 have no BC attenuation (0 dB) and get the standard occlusion effect,
-// and v1-v3 have no ULL points.
-const SUPPORTED_VERSIONS = [1, 2, 3, 4];
+// v1-v3 have no ULL points, and v1-v4 have no unreliable-responder settings.
+const SUPPORTED_VERSIONS = [1, 2, 3, 4, 5];
 
 const EARS = ['right', 'left'];
 const MODES = ['AC', 'BC'];
@@ -39,6 +39,11 @@ const FINE_ROWS = ['ascDescDiff', 'psychWidth'];
 const LATENCY_BITS = 6;
 const LATENCY_STEP_MS = 50;
 const DEFAULT_LATENCY = { minMs: 400, maxMs: 600 };
+
+// v5+: patient.reliability (unreliable responder) - 1 presence bit, then
+// falseResponse / rhythmic / afterMaskerChange as whole percentages (7 bits each).
+const RELIABILITY_KEYS = ['falseResponse', 'rhythmic', 'afterMaskerChange'];
+const PERCENT_BITS = 7;
 
 const INSERTPHONE_DEFAULT = FREQUENCIES.map((f) => (f <= 1000 ? 60 : 50));
 
@@ -182,6 +187,9 @@ function writePatient(writer, patient) {
   });
   EARS.forEach((ear) => BC_ROWS.forEach((rowName) => writeRow(writer, patient[ear][rowName] ?? zeroRow(), LEVEL_BITS, levelToCode)));
   TRANSDUCERS.forEach((t) => writeRow(writer, patient.occlusion?.[t] ?? standardOcclusionRow(t), LEVEL_BITS, levelToCode));
+  const r = patient.reliability;
+  writer.write(r ? 1 : 0, 1);
+  if (r) RELIABILITY_KEYS.forEach((k) => writer.write(Math.min(100, Math.max(0, Math.round((r[k] ?? 0) * 100))), PERCENT_BITS));
 }
 
 function zeroRow() {
@@ -206,6 +214,11 @@ function readPatient(reader, version) {
   TRANSDUCERS.forEach((t) => {
     patient.occlusion[t] = version >= 3 ? readRow(reader, LEVEL_BITS, codeToLevel) : standardOcclusionRow(t);
   });
+  patient.reliability = null;
+  if (version >= 5 && reader.read(1) === 1) {
+    patient.reliability = {};
+    RELIABILITY_KEYS.forEach((k) => { patient.reliability[k] = reader.read(PERCENT_BITS) / 100; });
+  }
   return patient;
 }
 

@@ -22,7 +22,15 @@ import { isMaskingRequired, createPlateauTracker } from './masking-logic.js';
  * Each ear's effective threshold is further offset by a per-ear ascending/
  * descending hysteresis term and a random psychometric-function jitter.
  */
-export function createAudiometerEngine(patientModel) {
+// Unreliable responder (patient.reliability): timing rules.
+const RHYTHM_INTERVALS = 4;        // steady if the last 4 onset-to-onset gaps...
+const RHYTHM_SPREAD_MS = 500;      // ...differ by no more than this
+const RHYTHM_MAX_GAP_MS = 6000;    // ...and none is a long pause
+const MASKER_CHANGE_WINDOW_MS = 1500;
+const REINSTRUCT_PRESENTATIONS = 20;
+const MAX_FALSE_RESPONSE = 0.9;
+
+export function createAudiometerEngine(patientModel, { now = () => performance.now(), random = Math.random } = {}) {
   const state = {
     testEar: 'right',
     testMode: 'AC',
@@ -48,6 +56,9 @@ export function createAudiometerEngine(patientModel) {
   };
 
   const lastCochleaLevel = { right: -10, left: -10 };
+  const onsetTimes = [];
+  let lastMaskerRaiseAt = -Infinity;
+  let reinstructLeft = 0;
   const plateau = createPlateauTracker();
   const listeners = new Set();
   const storedPoints = [];
@@ -109,15 +120,54 @@ export function createAudiometerEngine(patientModel) {
     emit();
   }
 
+  // Returns { spontaneousResponse } when the patient presses at the masker
+  // change itself (unreliable responders only); the UI shows the light.
   function toggleMasking() {
     state.maskingOn = !state.maskingOn;
     plateau.reset();
+    const result = state.maskingOn ? maskerRaised() : { spontaneousResponse: false };
     emit();
+    return result;
   }
 
   function adjustMaskingLevel(delta) {
+    const before = state.maskingLevel;
     state.maskingLevel = clampLevel(state.maskingLevel + delta);
+    const result = state.maskingOn && state.maskingLevel > before ? maskerRaised() : { spontaneousResponse: false };
     emit();
+    return result;
+  }
+
+  function maskerRaised() {
+    lastMaskerRaiseAt = now();
+    const r = patientModel.getReliability?.();
+    if (!r || !r.afterMaskerChange) return { spontaneousResponse: false };
+    const p = r.afterMaskerChange * (reinstructLeft > 0 ? 0.5 : 1);
+    return { spontaneousResponse: random() < p };
+  }
+
+  // The last few tones came at a steady, predictable interval.
+  function isRhythmic() {
+    if (onsetTimes.length < RHYTHM_INTERVALS + 1) return false;
+    const recent = onsetTimes.slice(-(RHYTHM_INTERVALS + 1));
+    const gaps = recent.slice(1).map((t, i) => t - recent[i]);
+    if (gaps.some((g) => g > RHYTHM_MAX_GAP_MS)) return false;
+    return Math.max(...gaps) - Math.min(...gaps) <= RHYTHM_SPREAD_MS;
+  }
+
+  function falseResponseChance(t) {
+    const r = patientModel.getReliability?.();
+    if (!r) return 0;
+    let p = r.falseResponse;
+    if (isRhythmic()) p += r.rhythmic;
+    if (t - lastMaskerRaiseAt < MASKER_CHANGE_WINDOW_MS) p += r.afterMaskerChange;
+    if (reinstructLeft > 0) p *= 0.5;
+    return Math.min(MAX_FALSE_RESPONSE, p);
+  }
+
+  // "Only press when you're sure you heard it": halves false responses for a while.
+  function reinstruct() {
+    reinstructLeft = REINSTRUCT_PRESENTATIONS;
   }
 
   function ascDescOffset(ear, freq, cochleaLevel) {
@@ -265,7 +315,18 @@ export function createAudiometerEngine(patientModel) {
   }
 
   function presentTone() {
+    const t = now();
+    onsetTimes.push(t);
+    if (onsetTimes.length > RHYTHM_INTERVALS + 1) onsetTimes.shift();
     const result = evaluateResponse();
+    result.falseResponse = false;
+    if (!result.heard && random() < falseResponseChance(t)) {
+      // The patient presses without having heard the tone. No cochlea
+      // responded, so the hysteresis anchors below don't move.
+      result.heard = true;
+      result.falseResponse = true;
+    }
+    if (reinstructLeft > 0) reinstructLeft--;
     state.lastResponse = result.heard;
     state.noResponse = !result.heard;
     // Mirrors ptascript.js: the "last cochlea level" hysteresis anchor only
@@ -413,6 +474,7 @@ export function createAudiometerEngine(patientModel) {
     adjustPresentedLevel,
     toggleMasking,
     adjustMaskingLevel,
+    reinstruct,
     evaluateResponse,
     presentTone,
     setPlacementMode,

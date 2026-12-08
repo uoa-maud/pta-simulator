@@ -104,6 +104,7 @@
       <button id="store-btn" class="touch-target">Store (S)</button>
       <button id="delete-point-btn" class="touch-target" title="Delete the stored point at the current ear/mode/frequency/masking (D)">Del</button>
       <button id="ull-btn" class="touch-target" title="Record the current level as the uncomfortable loudness level (ULL) for this ear and frequency (U). Press again at the same level to remove it. Loudness discomfort isn't simulated: record the level the patient reports.">ULL (U)</button>
+      <button id="reinstruct-btn" type="button" class="touch-target" title="Re-instruct the patient: &quot;Only press when you're sure you can hear the beep, however quiet.&quot; Reduces guessing for a while.">Re-instruct</button>
       <button id="annotate-btn" type="button" class="touch-target" aria-pressed="false" title="Draw notes on the audiogram (included in Save PDF)">Annotate</button>
     </div>
     <div class="row" id="audiogram-annotation-toolbar" hidden></div>
@@ -287,6 +288,16 @@
         <option value="400,600">Typical (400–600 ms)</option>
         <option value="700,1200">Slow responder (700–1200 ms)</option>
         <option value="300,1500">Inconsistent (300–1500 ms)</option>
+      </select>
+    </div>
+    <div class="row" title="Unreliable responder: chance (%) that the patient presses when they did NOT hear the tone. 0 everywhere = a reliable patient. Re-instructing (Re-instruct button) halves these for the next 20 presentations.">
+      <label>False responses % <input type="number" id="rel-false" min="0" max="100" step="1" /></label>
+      <label>extra if tone timing is steady % <input type="number" id="rel-rhythm" min="0" max="100" step="1" /></label>
+      <label>extra just after masker raised % <input type="number" id="rel-masker" min="0" max="100" step="1" /></label>
+      <select id="rel-preset" aria-label="Responder reliability preset">
+        <option value="">Preset…</option>
+        <option value="0,0,0">Reliable</option>
+        <option value="5,35,50">Click-happy (guesses with steady timing / after masker changes)</option>
       </select>
     </div>
     <div class="row">

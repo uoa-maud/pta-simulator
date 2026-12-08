@@ -238,7 +238,7 @@ export function wireUi({ engine, patientModel, dom, presentationLog, annotations
     engine.setToggleDirection(next);
   });
   dom.maskOnBtn.addEventListener('click', () => {
-    if (!engine.getState().maskingOn) engine.toggleMasking();
+    if (!engine.getState().maskingOn) afterMaskerChange(engine.toggleMasking());
   });
   dom.maskOffBtn.addEventListener('click', () => {
     if (engine.getState().maskingOn) engine.toggleMasking();
@@ -252,7 +252,30 @@ export function wireUi({ engine, patientModel, dom, presentationLog, annotations
   dom.levelDownBtn.addEventListener('click', () => { engine.adjustPresentedLevel(-1); });
   dom.freqPrevBtn.addEventListener('click', () => { engine.stepFrequency(-1); });
   dom.freqNextBtn.addEventListener('click', () => { engine.stepFrequency(1); });
-  dom.maskUpBtn.addEventListener('click', () => { engine.adjustMaskingLevel(5); });
+  dom.maskUpBtn.addEventListener('click', () => { afterMaskerChange(engine.adjustMaskingLevel(5)); });
+
+  // An unreliable patient may press when the masking noise gets louder, with
+  // no tone at all. Shown and logged like any response, so the student has
+  // to recognise it (pause after raising the masker).
+  function afterMaskerChange(result) {
+    if (!result?.spontaneousResponse) return;
+    setTimeout(() => {
+      if (isPresenting || dom.freqPanel.classList.contains('responded')) return;
+      const s = engine.getState();
+      presentationLog?.event({ ...s, soundOn }, 'Pressed with no tone');
+      dom.freqPanel.classList.add('responded');
+      responseOffTimer = setTimeout(() => {
+        responseOffTimer = null;
+        dom.freqPanel.classList.remove('responded');
+      }, 400 + Math.random() * 400);
+    }, 300 + Math.random() * 600);
+  }
+
+  dom.reinstructBtn?.addEventListener('click', () => {
+    engine.reinstruct();
+    const s = engine.getState();
+    presentationLog?.event({ ...s, soundOn }, 'Re-instructed');
+  });
   dom.maskDownBtn.addEventListener('click', () => { engine.adjustMaskingLevel(-5); });
   // No-response and Store are both clinician decisions made after one or more
   // presentations, not automatic consequences of the simulated patient's last
@@ -342,5 +365,5 @@ export function wireUi({ engine, patientModel, dom, presentationLog, annotations
   refreshDisplayBar();
   refreshChart();
 
-  return { refreshChart, refreshDisplayBar, startPresenting, stopPresenting, setExamMode, getChartView };
+  return { refreshChart, refreshDisplayBar, startPresenting, stopPresenting, setExamMode, getChartView, afterMaskerChange };
 }
